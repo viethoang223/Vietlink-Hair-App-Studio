@@ -20,8 +20,57 @@ const TYPOS = ['center', 'leftRule', 'marker', 'pill', 'giant', 'kicker', 'boxed
 const PHOTO_TYPOS = ['center', 'leftRule', 'marker', 'outline', 'pill', 'giant', 'kicker', 'underline'];
 const DECOR = ['none', 'frame', 'corners', 'ruleTop', 'dots', 'sideBar', 'square', 'double', 'ring'];
 
-/** Every choice for one design. Numbers are fractions so one recipe fits all three formats. */
-function recipe(seed) {
+
+/* ---------- seasons and small motifs (idea and motif drawings from KE Studio's generator) ----------
+   A season only changes the tones (still Vietlink's own THEMES), the small motifs and the greeting used as the second
+   line. The main line stays from LINES: greetings are not claims. */
+const SEASONS = {
+  all: {name: 'Hằng ngày', themes: null, motifs: [], greet: []},
+  christmas: {name: 'Giáng sinh', themes: ['red', 'dark', 'ivory', 'brand'], motifs: ['star', 'snow'], greet: ['Merry Christmas', 'Happy Holidays']},
+  newyear: {name: 'Năm mới', themes: ['dark', 'char', 'brand', 'orange'], motifs: ['star', 'dot'], greet: ['Happy New Year']},
+  valentine: {name: 'Valentine', themes: ['blush', 'brand', 'red', 'ivory'], motifs: ['heart'], greet: ['Happy Valentine’s Day']},
+  mother: {name: 'Ngày của Mẹ', themes: ['blush', 'ivory', 'stone', 'brand'], motifs: ['flower', 'heart'], greet: ['Happy Mother’s Day']},
+  summer: {name: 'Mùa hè', themes: ['orange', 'ivory', 'blush', 'brand'], motifs: ['sun', 'flower'], greet: ['Hello Summer']},
+  halloween: {name: 'Halloween', themes: ['dark', 'orange', 'char'], motifs: ['pumpkin', 'star'], greet: ['Happy Halloween']},
+  thanks: {name: 'Lễ Tạ ơn', themes: ['orange', 'dark', 'ivory', 'stone'], motifs: ['leaf', 'dot'], greet: ['Happy Thanksgiving']},
+};
+const GREETINGS = Object.values(SEASONS).flatMap(v => v.greet);
+const MOTIF = {
+  heart(x, s) { x.beginPath(); x.moveTo(0, s * .35); x.bezierCurveTo(-s * 1.1, -s * .25, -s * .5, -s * 1, 0, -s * .45); x.bezierCurveTo(s * .5, -s * 1, s * 1.1, -s * .25, 0, s * .35); x.fill(); },
+  dot(x, s) { x.beginPath(); x.arc(0, 0, s * .35, 0, 7); x.fill(); },
+  flower(x, s) { for (let i = 0; i < 5; i++) { x.save(); x.rotate(i * Math.PI * 2 / 5); x.beginPath(); x.ellipse(0, -s * .42, s * .26, s * .4, 0, 0, 7); x.fill(); x.restore(); } x.save(); x.fillStyle = '#FFFFFF'; x.beginPath(); x.arc(0, 0, s * .17, 0, 7); x.fill(); x.restore(); },
+  bow(x, s) { x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(-s * .9, -s * .75, -s * .95, 0); x.quadraticCurveTo(-s * .9, s * .75, 0, 0); x.quadraticCurveTo(s * .9, -s * .75, s * .95, 0); x.quadraticCurveTo(s * .9, s * .75, 0, 0); x.fill();
+    x.beginPath(); x.moveTo(-s * .1, s * .05); x.lineTo(-s * .45, s * .85); x.lineTo(-s * .2, s * .8); x.lineTo(0, s * .15); x.lineTo(s * .2, s * .8); x.lineTo(s * .45, s * .85); x.lineTo(s * .1, s * .05); x.fill(); x.beginPath(); x.arc(0, 0, s * .16, 0, 7); x.fill(); },
+  shamrock(x, s) { for (let i = 0; i < 3; i++) { x.save(); x.rotate(i * Math.PI * 2 / 3); x.translate(0, -s * .38); x.scale(.62, .62); MOTIF.heart(x, s); x.restore(); } x.save(); x.lineWidth = s * .09; x.strokeStyle = x.fillStyle; x.beginPath(); x.moveTo(0, s * .1); x.quadraticCurveTo(s * .15, s * .6, s * .35, s * .85); x.stroke(); x.restore(); },
+  egg(x, s) { x.beginPath(); x.ellipse(0, 0, s * .42, s * .56, 0, 0, 7); x.fill(); x.save(); x.clip(); x.fillStyle = 'rgba(255,255,255,.6)'; x.fillRect(-s, -s * .08, s * 2, s * .13); for (let i = -2; i <= 2; i++) { x.beginPath(); x.arc(i * s * .2, s * .25, s * .05, 0, 7); x.fill(); } x.restore(); },
+  bunny(x, s) { x.beginPath(); x.arc(0, s * .2, s * .38, 0, 7); x.fill(); x.beginPath(); x.ellipse(-s * .18, -s * .45, s * .12, s * .36, -.15, 0, 7); x.fill(); x.beginPath(); x.ellipse(s * .18, -s * .45, s * .12, s * .36, .15, 0, 7); x.fill(); },
+  sun(x, s) { x.beginPath(); x.arc(0, 0, s * .3, 0, 7); x.fill(); x.save(); x.lineWidth = s * .08; x.lineCap = 'round'; x.strokeStyle = x.fillStyle; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.beginPath(); x.moveTo(Math.cos(a) * s * .44, Math.sin(a) * s * .44); x.lineTo(Math.cos(a) * s * .62, Math.sin(a) * s * .62); x.stroke(); } x.restore(); },
+  pumpkin(x, s) { for (const dx of [-.22, .22, 0]) { x.beginPath(); x.ellipse(dx * s, s * .05, s * .3, s * .4, 0, 0, 7); x.fill(); } x.save(); x.fillStyle = 'rgba(20,0,0,.55)'; x.fillRect(-s * .05, -s * .5, s * .1, s * .18); x.restore(); },
+  star(x, s) { x.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? s * .22 : s * .5, a = -Math.PI / 2 + i * Math.PI / 5; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill(); },
+  snow(x, s) { x.save(); x.lineWidth = s * .07; x.lineCap = 'round'; x.strokeStyle = x.fillStyle; for (let i = 0; i < 6; i++) { x.save(); x.rotate(i * Math.PI / 3); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -s * .5); x.moveTo(0, -s * .3); x.lineTo(-s * .12, -s * .42); x.moveTo(0, -s * .3); x.lineTo(s * .12, -s * .42); x.stroke(); x.restore(); } x.restore(); },
+};
+MOTIF.leaf = (x, s) => { x.beginPath(); x.moveTo(0, -s * .55); x.quadraticCurveTo(s * .55, -s * .1, 0, s * .55); x.quadraticCurveTo(-s * .55, -s * .1, 0, -s * .55); x.fill(); };
+const MOTIFS = ['none', ...Object.keys(MOTIF)];
+/* Motifs sit in the free space around the text zone, below the logo band, never on the text itself. */
+function drawMotifs(g, s, zn, col) {
+  if (!s.motif || s.motif === 'none') return;
+  const r = rng(s.seed ^ 0x5EED), c = g.ctx, n = r.i(3, 6), size = r.n(30, 58), color = zn && zn.photo ? '#FFFFFF' : col.accent;
+  const box = zn ? [zn.x - 30, zn.y - 30, zn.x + zn.w + 30, zn.y + zn.h + 30] : null;
+  c.save(); c.globalAlpha = zn && zn.photo ? .8 : .9;
+  for (let k = 0, tries = 0; k < n && tries < 60; tries++) {
+    const x = r.n(40, g.W - 40), y = r.n(SAFE + 40, g.H - 40);
+    if (box && x > box[0] - size && x < box[2] + size && y > box[1] - size && y < box[3] + size) continue;
+    c.save(); c.translate(x, y); c.rotate(r.n(-.4, .4)); c.fillStyle = color; (MOTIF[s.motif] || MOTIF.dot)(c, size * r.n(.7, 1.2)); c.restore(); k++;
+  }
+  c.restore();
+}
+/* Parts the editor can change one at a time ("Đổi từng phần của mẫu"); the rest of the design stays. */
+const PART_SHAPES = [['circle', 0], ['arch', 0], ['diamond', 0], ['hex', 0], ['leaf', 0], ['round', 0], ['round', 28], ['round', 64]];
+const PART_TYPOS = TYPOS.map((t, i) => [t, PHOTO_TYPOS[i % PHOTO_TYPOS.length]]);
+const PART_DECOR = DECOR.map(d => [d, 'none']);
+/** Every choice for one design. Numbers are fractions so one recipe fits all three formats. parts: choices the user
+    changed in the editor; season: tones, motifs and greeting of a holiday. */
+function recipe(seed, parts = {}, season = 'all') {
   const r = rng(seed), s = {seed, struct: r.pick(STRUCTS)};
   s.v = {
     zone: r.pick(['bottom', 'bottom', 'center', 'top', 'corner']), ratio: r.n(.52, .68), first: r.yes(.5), gap: r.pick([0, 14, 28]),
@@ -34,10 +83,22 @@ function recipe(seed) {
   s.theme = r.pick(THEMES).id;
   s.line = r.i(0, LINES.length - 1); s.sub = r.i(0, SUBS.length - 1); s.withSub = r.yes(.6);
   s.size = r.n(.9, 1.15);
+  /* season and motif use their own random stream, so existing designs keep their look */
+  const S = SEASONS[season] || SEASONS.all, r2 = rng(seed ^ 0x9E3779B9);
+  s.motif = S.motifs.length ? r2.pick(S.motifs) : r2.yes(.25) ? r2.pick(['dot', 'star', 'flower', 'heart']) : 'none';
+  s.greet = S.greet.length ? r2.pick(S.greet) : '';
+  if (S.themes) s.theme = r2.pick(S.themes);
+  if (s.greet) s.withSub = true;
+  if (parts.struct) s.struct = parts.struct;
+  if (parts.shape) { s.v.shape = parts.shape[0]; s.v.radius = parts.shape[1]; }
+  if (parts.typo) { s.typo = parts.typo[0]; s.photoTypo = parts.typo[1]; }
+  if (parts.decor) s.decor = parts.decor;
+  if (parts.motif) s.motif = parts.motif;
+  if (parts.zone) s.v.zone = parts.zone;
   return s;
 }
 /** Two designs with the same signature look the same, so the gallery shows each signature once. */
-const signature = s => [s.struct, s.v.zone, s.v.first, s.v.shape, s.v.count, s.v.vertical, s.v.plate, s.typo, s.photoTypo, s.decor.join('+'), s.theme, s.line].join('|');
+const signature = s => [s.struct, s.v.zone, s.v.first, s.v.shape, s.v.count, s.v.vertical, s.v.plate, s.typo, s.photoTypo, s.decor.join('+'), s.theme, s.line, s.motif].join('|');
 
 /* Text: shrink until the block fits the zone's width and height. Sizes follow the user's text-size slider. */
 function fitBlock(g, text, maxW, maxH, size, lines, bold) {
@@ -248,11 +309,40 @@ function drawType(g, s, zn, t, col) {
 
 /** Draws one generated design. Called by renderSpec through layoutOf. */
 function genDraw(seed, g) {
-  const s = recipe(seed), t = g.t;
+  const s = recipe(seed, g.parts, g.season), t = g.t;
   const zn = drawStruct(g, s, t);
   const col = zn && zn.photo
     ? {ink: '#FFFFFF', accent: [t.accent, t.paper, BRAND.accent].find(isLight) || '#FFFFFF', line: '#FFFFFF'}
     : {ink: t.ink, accent: t.accent, line: t.ink};
   s.decor.forEach(k => { if (k !== 'none' && (g.showText || !['ruleTop', 'dots', 'square', 'corners'].includes(k))) drawDecor(g, k, zn, t, col); });
+  drawMotifs(g, s, zn, col);
   drawType(g, s, zn, t, col);
+}
+
+/* Editor box: change one part of a generated design at a time. */
+function genBox(s) {
+  if (!isGen(s.layout)) return '';
+  s.parts = s.parts || {};
+  const seed = seedOf(s.layout), cur = () => recipe(seed, s.parts, s.season);
+  const next = (list, now, eq = (a, b) => a === b) => list[(list.findIndex(v => eq(v, now)) + 1) % list.length];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const step = (label, fn) => { const b = el('button', {type:'button', className:'btn line', textContent:label}); b.onclick = () => { fn(cur()); photos(); }; return b; };
+  const season = el('select', {ariaLabel:'Mùa lễ'}, ...Object.entries(SEASONS).map(([k, v]) => el('option', {value:k, textContent:'Mùa: ' + v.name})));
+  season.value = s.season || 'all';
+  season.onchange = () => {
+    s.season = season.value; PS.season = season.value; const r = cur();
+    if (PS.theme === 'mix') s.theme = r.theme;
+    if (SUBS.includes(s.b2) || GREETINGS.includes(s.b2)) s.b2 = r.greet || SUBS[r.sub];
+    photos();
+  };
+  return groupBox('Đổi từng phần của mẫu', true, el('p', {className:'sub', textContent:'Mỗi nút đổi riêng một phần, phần khác giữ nguyên. Bấm 🎲 để đổi cả mẫu.'}), season,
+    el('div', {className:'bar'},
+      step('Bố cục', r => { s.parts.struct = next(STRUCTS, r.struct); }),
+      step('Hình cắt ảnh', r => { s.parts.shape = next(PART_SHAPES, [r.v.shape, r.v.radius], same); }),
+      step('Chỗ đặt chữ', r => { s.parts.zone = next(['bottom', 'center', 'top', 'corner'], r.v.zone); }),
+      step('Kiểu chữ', r => { s.parts.typo = [next(TYPOS, r.typo), next(PHOTO_TYPOS, r.photoTypo)]; }),
+      step('Hoạ tiết', r => { s.parts.decor = next(PART_DECOR, r.decor, same); }),
+      step('Hình nhỏ', r => { s.parts.motif = next(MOTIFS, r.motif); }),
+      step('Màu', () => { s.theme = next(THEMES.map(t => t.id), s.theme); }),
+      step('Câu chữ', () => { if (LINES.includes(s.a) || !s.a) s.a = next(LINES, s.a); })));
 }

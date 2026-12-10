@@ -104,7 +104,7 @@ class Photo {
 function tools(x, spec, W, H, s, photos, hi) {
   const t = THEMES.find(v => v.id === spec.theme) || THEMES[0], showText = spec.showText !== false;
   let slot = 0;
-  const g = {W, H, t, a: spec.a, b: spec.b2, showText, ctx: x, ts: spec.ts / 100,
+  const g = {W, H, t, a: spec.a, b: spec.b2, showText, ctx: x, ts: spec.ts / 100, parts: spec.parts || {}, season: spec.season || 'all',
     fill(c, a, b, w, h) { x.fillStyle = c; x.fillRect(a, b, w, h); },
     grad(a, b, w, h, c1, c2) { const v = x.createLinearGradient(0, b, 0, b + h); v.addColorStop(0, c1); v.addColorStop(1, c2); x.fillStyle = v; x.fillRect(a, b, w, h); },
     head() { g.fill(BRAND.dark, 0, 0, W, SAFE); },
@@ -223,19 +223,19 @@ function renderSpec(spec, photos, assets, scale, hi) {
   return c;
 }
 
-const PS = {photos: [], assets: null, spec: null, cat: GEN, format: '4:5', theme: 'mix'};
+const PS = {photos: [], assets: null, spec: null, cat: GEN, format: '4:5', theme: 'mix', season: 'all'};
 const layoutOf = id => isGen(id) ? {id, cat: GEN, draw: g => genDraw(seedOf(id), g)} : (T.find(v => v.id === id) || T[0]);
 /* "Trộn màu" (mix) lets each design bring its own tone; picking a tone applies it to every design. */
 function newSpec(id) {
-  const r = isGen(id) ? recipe(seedOf(id)) : null, i = Math.max(0, T.findIndex(v => v.id === id));
+  const r = isGen(id) ? recipe(seedOf(id), {}, PS.season) : null, i = Math.max(0, T.findIndex(v => v.id === id));
   const theme = PS.theme === 'mix' ? (r ? r.theme : THEMES[(i * 3) % THEMES.length].id) : PS.theme;
-  return {layout:id, format:PS.format, theme, filter:'Gốc', b:0, c:0, s:0, w:0, sh:0, a: r ? LINES[r.line] : LINES[i % LINES.length], b2: r ? SUBS[r.sub] : SUBS[0], ts:100, showText:true, main:0, trans:PS.photos.map(() => ({zoom:1, px:0, py:0, rot:0, flip:false}))};
+  return {layout:id, format:PS.format, theme, filter:'Gốc', b:0, c:0, s:0, w:0, sh:0, a: r ? LINES[r.line] : LINES[i % LINES.length], b2: r ? (r.greet || SUBS[r.sub]) : SUBS[0], season: PS.season, parts: {}, ts:100, showText:true, main:0, trans:PS.photos.map(() => ({zoom:1, px:0, py:0, rot:0, flip:false}))};
 }
 /* Each new design gets a fresh seed whose look has not been shown yet in this visit. */
 const SEEN = new Set();
 function freshSeed() {
   for (let k = 0; k < 400; k++) {
-    const seed = (Math.random() * 4294967296) >>> 0, sig = signature(recipe(seed)) + '|' + PS.theme;
+    const seed = (Math.random() * 4294967296) >>> 0, sig = signature(recipe(seed, {}, PS.season)) + '|' + PS.theme + '|' + PS.season;
     if (!SEEN.has(sig)) { SEEN.add(sig); return seed; }
   }
   return (Math.random() * 4294967296) >>> 0;
@@ -287,6 +287,7 @@ function chips(items, current, onPick, label) {
 const groupBox = (title, open, ...kids) => { const d = el('details', {className:'card', open}); d.append(el('summary', {textContent:title}), ...kids); return d; };
 
 async function photos() {
+  histSoon();
   const input = el('input', {type:'file', id:'files', multiple:true, accept:'image/\x2a,.heic,.heif'}), msg = el('div');
   input.onchange = async () => {
     const list = [...input.files];
@@ -313,7 +314,7 @@ function nextLayout() {
 function randomize() {
   const old = PS.spec, layout = nextLayout(), fresh = newSpec(layout);
   // Keep the user's edits and any text they typed themselves.
-  PS.spec = old ? {...old, layout, theme: fresh.theme, a: LINES.includes(old.a) ? fresh.a : old.a, b2: SUBS.includes(old.b2) ? fresh.b2 : old.b2} : fresh;
+  PS.spec = old ? {...old, layout, parts: {}, season: PS.season, theme: fresh.theme, a: LINES.includes(old.a) ? fresh.a : old.a, b2: SUBS.includes(old.b2) || GREETINGS.includes(old.b2) ? fresh.b2 : old.b2} : fresh;
   photos().then(() => { const p = view.querySelector('.previewBox'); if (p) p.scrollIntoView({block:'nearest'}); });
 }
 const randomButton = label => { const b = el('button', {type:'button', className:'btn', id:'randomBtn', textContent:label}); b.onclick = randomize; return b; };
@@ -324,6 +325,7 @@ function gallery() {
     el('h3', {textContent: gen ? 'Bước 2: chọn mẫu. Kéo xuống là có thêm mẫu mới, không bao giờ hết.' : `Bước 2: chọn mẫu (${ids.length} mẫu làm sẵn trong nhóm này)`}),
     chips(Object.keys(FORMATS).map(k => [k, k === '4:5' ? '4:5 Bài đăng' : k === '1:1' ? '1:1 Vuông' : '9:16 Story']), PS.format, v => { PS.format = v; photos(); }, 'Khổ ảnh'),
     chips([['mix', '🎨 Trộn màu'], ...THEMES.map(t => [t.id, t.name])], PS.theme, v => { PS.theme = v; photos(); }, 'Tông màu'),
+    gen ? chips(Object.entries(SEASONS).map(([k, v]) => [k, (k === 'all' ? '' : '🎉 ') + v.name]), PS.season, v => { PS.season = v; photos(); }, 'Mùa lễ') : '',
     chips([[GEN, '✨ ' + GEN], ...CATS.map(c => [c, `${c} (${T.filter(t => t.cat === c).length})`])], PS.cat, v => { PS.cat = v; photos(); }, 'Nhóm mẫu'),
     grid);
   view.append(box);
@@ -351,7 +353,7 @@ function gallery() {
 function editor() {
   thumbRun++;
   const s = PS.spec, preview = el('canvas', {className:'preview'}), out = el('div');
-  const draw = () => { const c = renderSpec(s, PS.photos, PS.assets, .5, false); preview.width = c.width; preview.height = c.height; preview.getContext('2d').drawImage(c, 0, 0); };
+  const draw = () => { histSoon(); const c = renderSpec(s, PS.photos, PS.assets, .5, false); preview.width = c.width; preview.height = c.height; preview.getContext('2d').drawImage(c, 0, 0); };
   let timer; const redraw = () => { clearTimeout(timer); timer = setTimeout(draw, 40); };
   const tr = () => s.trans[s.main];
   let drag = null;
@@ -362,7 +364,7 @@ function editor() {
   const btn = (t, f) => { const b = el('button', {type:'button', className:'btn line', textContent:t}); b.onclick = f; return b; };
   const zoom = slider('Phóng to', 100, 300, Math.round(tr().zoom * 100), v => { tr().zoom = v / 100; redraw(); });
   const imgBox = groupBox('Cắt, xoay, lật', true, main, zoom, el('p', {className:'sub', textContent:'Kéo trực tiếp trên ảnh để đổi vị trí.'}),
-    el('div', {className:'bar'}, btn('Xoay 90°', () => { tr().rot = (tr().rot + 90) % 360; redraw(); }), btn('Lật ngang', () => { tr().flip = !tr().flip; redraw(); }), btn('Đặt lại', () => { Object.assign(tr(), {zoom:1, px:0, py:0, rot:0, flip:false}); photos(); })));
+    el('div', {className:'bar'}, btn('🎨 Đổi màu tóc (giữ sợi)', () => fabricEditor(s.main, () => photos())), btn('Xoay 90°', () => { tr().rot = (tr().rot + 90) % 360; redraw(); }), btn('Lật ngang', () => { tr().flip = !tr().flip; redraw(); }), btn('Đặt lại', () => { Object.assign(tr(), {zoom:1, px:0, py:0, rot:0, flip:false}); photos(); })));
   const filter = el('select', {id:'filter'}, ...Object.keys(FILTERS).map(f => el('option', {value:f, textContent:f}))); filter.value = s.filter; filter.onchange = () => { s.filter = filter.value; redraw(); };
   const colorBox = groupBox('Màu và ánh sáng', false, el('div', {className:'field'}, el('label', {htmlFor:'filter', textContent:'Bộ lọc'}), filter),
     ...[['Độ sáng', 'b'], ['Tương phản', 'c'], ['Bão hòa', 's'], ['Ấm lạnh', 'w']].map(([t, k]) => slider(t, -50, 50, s[k], v => { s[k] = v; redraw(); })), slider('Độ nét', 0, 100, s.sh, v => { s.sh = v; redraw(); }),
@@ -377,7 +379,7 @@ function editor() {
   const all = PS.photos.length > 1 ? el('button', {type:'button', className:'btn line', style:'min-height:44px', textContent:`Áp dụng cho cả ${PS.photos.length} ảnh`}) : '';
   if (all) all.onclick = () => exportMany(PS.photos.map((_, i) => ({...s, main:i})), out);
   const back = btn('← Chọn mẫu khác', () => { PS.spec = null; photos(); });
-  view.append(el('div', {className:'bar'}, back), el('div', {className:'previewBox'}, preview), el('div', {className:'bar', style:'margin-top:12px'}, randomButton('🎲 Mẫu khác'), save, all), out, imgBox, colorBox, textBox, look);
+  view.append(el('div', {className:'bar'}, back), el('div', {className:'previewBox'}, preview), el('div', {className:'bar', style:'margin-top:12px'}, randomButton('🎲 Mẫu khác'), save, all, btn('⌨ Phím tắt', showKeys)), out, genBox(s), imgBox, colorBox, textBox, look);
   draw();
 }
 async function exportMany(specs, out) {

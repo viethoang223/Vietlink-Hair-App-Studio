@@ -99,4 +99,12 @@ header select { max-width:62%; }
 .barCol { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-width:40px; font-size:11px; color:var(--mute); }
 .barStick { width:18px; background:var(--brand); border-radius:3px 3px 0 0; margin:2px 0; }
 [hidden] { display:none !important; }
+#toast { position:fixed; left:50%; bottom:24px; transform:translate(-50%,20px); background:#140000; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; pointer-events:none; transition:.2s; z-index:80; max-width:90vw; }
+#toast.on { opacity:1; transform:translate(-50%,0); }
+table.keys { width:100%; border-collapse:collapse; margin:8px 0; font-size:14px; } table.keys td { padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; } kbd { background:#FFF3EF; border:1px solid #ddd; border-bottom-width:2px; border-radius:5px; padding:2px 6px; font:600 12px/1.6 ui-monospace,monospace; white-space:nowrap; }
+.fxModal { position:fixed; inset:0; z-index:50; background:rgba(20,0,0,.55); display:flex; align-items:flex-start; justify-content:center; overflow:auto; padding:16px; }
+.fxBody { background:#fff; border-radius:14px; padding:14px; width:min(1100px,100%); display:grid; grid-template-columns:1.2fr 1fr; gap:16px; }
+.fxLeft { text-align:center; } .fxCanvas { max-width:100%; max-height:78vh; touch-action:none; cursor:crosshair; border-radius:8px; border:1px solid var(--line); }
+.fxRight h3 { margin-top:0; } .fxRight .bar button { font-size:13px; }
+@media (max-width:800px) { .fxBody { grid-template-columns:1fr; } .fxCanvas { max-height:55vh; } }
 </style>

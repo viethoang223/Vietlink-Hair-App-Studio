@@ -31,7 +31,7 @@ def main():
     html = src("Index.html")
     parts = {"/*__STYLE__*/": src("style.html").replace("/*__FONTS__*/", fonts),
              "/*__ASSETS__*/": "const BRAND = " + json.dumps(brand, ensure_ascii=False) + ";\nconst ASSETS = " + json.dumps(assets) + ";",
-             "/*__PHOTO__*/": src("photo.js"), "/*__GEN__*/": src("gen.js")}
+             "/*__PHOTO__*/": src("photo.js"), "/*__GEN__*/": src("gen.js"), "/*__FABRIC__*/": src("fabric.js"), "/*__KEYS__*/": src("keys.js")}
     for marker, text in parts.items():
         assert html.count(marker) == 1, marker
         html = html.replace(marker, text)

@@ -84,3 +84,16 @@ look, overlays, intro/outro style) → Export MP4 (H.264 1080×1920 30 fps, AAC 
   (rewritten), broken list (restored from root_meta_info.json.bak-vietlink*). It backs up the list before saving.
   "📋 Sao chép báo cáo" copies the findings for support. Test: node test/test_capcut_fix.js "<Save to folder>"
   (works on a broken copy in the temp folder).
+
+### From KE Studio (10/12)
+
+Ported from NguyenThuTrangz/KE-Studio (the K-Embroidery clone of this app):
+- Video: photos as scenes (each photo becomes a 6 s still MP4 on the device; JPG, PNG, WebP, HEIC…, up to 12 clips/photos),
+  photos shown whole with a blurred fill (`fit: 'contain'` per scene, editable as "Khung hình"; CapCut gets scale 1),
+  export several ticked versions in one go.
+- Photo: `src/fabric.js` "🎨 Đổi màu tóc (giữ sợi)": select the hair (magic wand or brush), pick a hair colour swatch or
+  a sample image; strands and shine come from the photo itself. `src/keys.js`: Office-style shortcuts (Ctrl+Z/Y/S/C/X/V/O,
+  arrows, +/−, R, Esc, F1 or ? for the list; ⌘ on Mac).
+- Generator (`src/gen.js`): seasons (`SEASONS`: tones from THEMES, small motifs, a greeting as the second line; the
+  main line stays from LINES), motifs drawn in code (`MOTIF`), and "Đổi từng phần của mẫu" in the editor (layout,
+  photo shape, text place, type style, ornament, motif, colour, wording) kept in `spec.parts`.
