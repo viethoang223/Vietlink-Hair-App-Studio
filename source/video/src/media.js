@@ -61,6 +61,47 @@ async function openClip(file) {
   return {id: 'c' + (++clipSeq), name: file.name, file, input, track, audioTrack: audioTrack && (await audioTrack.canDecode()) ? audioTrack : null,
     duration, fps: stats ? stats.averagePacketRate : 30, width: track.displayWidth, height: track.displayHeight, url, els, type: 'B', sure: false, motion: []};
 }
+/* ---------- photos as clips ----------
+   A photo (JPG, PNG, WebP, GIF, BMP, AVIF, HEIC/HEIF...) becomes a short still MP4 made on this machine; the engine's
+   moves (zoom, pan) and transitions then animate it like any clip, and CapCut gets a normal video file. */
+const IMG_EXT = /\.(jpe?g|jfif|png|webp|gif|bmp|avif|heic|heif|tiff?)$/i;
+const isPhoto = f => /^image\//i.test(f.type) || IMG_EXT.test(f.name);
+const isHeicFile = f => /image\/hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name);
+let heicLib = null;
+const loadHeic = () => heicLib || (heicLib = new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+  s.onload = () => window.heic2any ? ok(window.heic2any) : no(new Error('x')); s.onerror = () => no(new Error('x')); document.head.append(s);
+}).catch(() => { heicLib = null; throw new Error('Không tải được bộ đọc ảnh HEIC. Kiểm tra mạng rồi thử lại.'); }));
+async function photoBitmap(f) {
+  try { return await createImageBitmap(f, {imageOrientation: 'from-image'}); } catch (e) { if (!isHeicFile(f) && !/\.tiff?$/i.test(f.name)) throw new Error(f.name + ': trình duyệt không đọc được ảnh này. Hãy đổi sang JPG hoặc PNG.'); }
+  if (/\.tiff?$/i.test(f.name)) throw new Error(f.name + ': trình duyệt không đọc được ảnh TIFF. Hãy đổi sang JPG hoặc PNG.');
+  const conv = await loadHeic(); let out;
+  try { out = await conv({blob: f, toType: 'image/jpeg', quality: .92}); } catch (e) { throw new Error('Không đọc được ảnh HEIC ' + f.name + '. Hãy thử ảnh khác hoặc đổi sang JPG.'); }
+  return createImageBitmap(Array.isArray(out) ? out[0] : out);
+}
+const PHOTO_SECONDS = 6, PHOTO_FPS = 25;
+async function photoToClip(f) {
+  await loadMB();
+  const bmp = await photoBitmap(f);
+  /* Keep the photo's own shape; at most 1080×1920 worth of pixels so every H.264 encoder accepts it. */
+  const k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height), Math.sqrt(1080 * 1920 / (bmp.width * bmp.height)));
+  const W = Math.max(2, Math.round(bmp.width * k / 2) * 2), H = Math.max(2, Math.round(bmp.height * k / 2) * 2);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', {alpha: false}); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, W, H); bmp.close && bmp.close();
+  const output = new MB.Output({format: new MB.Mp4OutputFormat({fastStart: 'in-memory'}), target: new MB.BufferTarget()});
+  const src = new MB.CanvasSource(c, {codec: 'avc', bitrate: 4e6, keyFrameInterval: 1});
+  output.addVideoTrack(src, {frameRate: PHOTO_FPS});
+  await output.start();
+  for (let n = 0; n < PHOTO_SECONDS * PHOTO_FPS; n++) await src.add(n / PHOTO_FPS, 1 / PHOTO_FPS);
+  await output.finalize();
+  const name = f.name.replace(/\.[^.]+$/, '') + '.mp4';
+  return new File([output.target.buffer], name, {type: 'video/mp4'});
+}
+async function openMedia(file) {
+  if (!isPhoto(file)) return openClip(file);
+  const c = await openClip(await photoToClip(file));
+  return Object.assign(c, {name: file.name, photo: true, type: 'B', sure: false, motion: []});
+}
 function closeClip(c) { c.els.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); }); URL.revokeObjectURL(c.url); }
 
 /* ---------- live preview ---------- */
@@ -271,7 +312,7 @@ async function realRootPath(dir, root) {
 async function copyMedia(draft, sub, edl, clips, onProgress) {
   const pre = sub ? sub + '/' : '', media = {clips: {}, logo: null, icon: null, intro: null, outro: null}, used = [...new Set(edl.body.map(s => s.clip))], sources = {};
   for (let i = 0; i < used.length; i++) {
-    const c = clips.find(x => x.id === used[i]), ext = (c.name.match(/\.[a-z0-9]+$/i) || ['.mp4'])[0].toLowerCase(), file = pre + 'clip' + (i + 1) + ext;
+    const c = clips.find(x => x.id === used[i]), ext = ((c.photo ? c.file.name : c.name).match(/\.[a-z0-9]+$/i) || ['.mp4'])[0].toLowerCase(), file = pre + 'clip' + (i + 1) + ext;
     onProgress(i / (used.length + 3), 'Đang chép ' + c.name + ' vào CapCut...');
     await writeFile(draft, 'materials/' + file, c.file);
     media.clips[c.id] = {file, width: c.width, height: c.height, duration: c.duration, hasAudio: !!c.audioTrack};

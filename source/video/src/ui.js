@@ -105,7 +105,7 @@ function aiBox(msg) {
     if (!v) return;
     try {
       await loadAI((p, all) => msg.replaceChildren(el('p', {textContent: 'Đang tải AI (' + Math.round(all / 1048576) + ' MB): ' + Math.round(p * 100) + '%'})));
-      for (const c of VS.clips) { msg.replaceChildren(el('p', {textContent: 'AI đang xem lại ' + c.name + '...'})); if (!c.manual) Object.assign(c, await analyseClip(c)); }
+      for (const c of VS.clips) { msg.replaceChildren(el('p', {textContent: 'AI đang xem lại ' + c.name + '...'})); if (!c.manual && !c.photo) Object.assign(c, await analyseClip(c)); }
       msg.replaceChildren(); setup();
     } catch (e) { AI.on = false; msg.replaceChildren(el('p', {className: 'err', textContent: 'Không tải được AI: ' + e.message + '. Vẫn dùng cách đoán theo chuyển động.'})); }
   }));
@@ -113,15 +113,17 @@ function aiBox(msg) {
 function setup() {
   VS.step = 'setup';
   const msg = el('div');
-  const input = el('input', {type: 'file', multiple: true, accept: 'video/*,.mov,.mp4,.m4v'});
+  const input = el('input', {type: 'file', multiple: true, accept: 'video/*,.mov,.mp4,.m4v,image/*,.heic,.heif,.jfif,.avif'});
   input.onchange = async () => {
     const files = [...input.files]; input.value = '';
-    if (VS.clips.length + files.length > 6) { msg.replaceChildren(el('p', {className: 'err', textContent: 'Tối đa 6 clip mỗi lần.'})); return; }
+    if (VS.clips.length + files.length > 12) { msg.replaceChildren(el('p', {className: 'err', textContent: 'Tối đa 12 clip/ảnh mỗi lần.'})); return; }
     for (const f of files) {
       msg.replaceChildren(el('p', {textContent: 'Đang đọc ' + f.name + '...'}));
       try {
-        const c = await openClip(f);
+        if (isPhoto(f)) msg.replaceChildren(el('p', {textContent: 'Đang đổi ảnh ' + f.name + ' thành cảnh video...'}));
+        const c = await openMedia(f);
         if (c.duration > 90) { closeClip(c); throw new Error(f.name + ' dài quá 90 giây. Hãy cắt ngắn trước.'); }
+        if (c.photo) { VS.clips.push(c); continue; }
         if (AI.on) await loadAI((p, all) => msg.replaceChildren(el('p', {textContent: 'Đang tải AI nhận loại video (một lần, ' + Math.round(all / 1048576) + ' MB): ' + Math.round(p * 100) + '%'})));
         msg.replaceChildren(el('p', {textContent: 'Đang xem ' + f.name + ' để đoán loại video...'}));
         Object.assign(c, await analyseClip(c));
@@ -131,18 +133,18 @@ function setup() {
     msg.replaceChildren(); setup();
   };
   const list = VS.clips.map((c, i) => el('div', {className: 'clip'},
-    el('div', {}, el('strong', {textContent: c.name}), el('div', {className: 'sub', textContent: fmt(c.duration) + ' · ' + Math.round(c.fps) + ' hình/giây' + (c.audioTrack ? ' · có tiếng' : ' · không tiếng')})),
+    el('div', {}, el('strong', {textContent: (c.photo ? '🖼 ' : '🎞 ') + c.name}), el('div', {className: 'sub', textContent: c.photo ? 'Ảnh · thành cảnh ' + fmt(c.duration) + ', app tự zoom/lia nhẹ' : fmt(c.duration) + ' · ' + Math.round(c.fps) + ' hình/giây' + (c.audioTrack ? ' · có tiếng' : ' · không tiếng')})),
     el('div', {className: 'bar'}, select(Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.name])), c.type, v => { c.type = v; c.sure = true; c.manual = true; c.ai = false; setup(); }, 'Loại video'),
-      el('span', {className: 'sub', textContent: (c.ai ? 'AI ' : '') + (c.sure ? '' : 'đoán, bạn kiểm tra lại')}),
+      el('span', {className: 'sub', textContent: (c.ai ? 'AI ' : '') + (c.sure ? '' : c.photo ? 'ảnh: mặc định cận sản phẩm, đổi nếu cần' : 'đoán, bạn kiểm tra lại')}),
       el('button', {type: 'button', className: 'btn line', textContent: 'Bỏ', onclick: () => { closeClip(c); VS.clips.splice(i, 1); setup(); }}))));
   const o = VS.opts;
   const go = el('button', {type: 'button', className: 'btn', textContent: '✨ Tạo ' + o.count + ' bản', disabled: !VS.clips.length});
   go.onclick = () => { VS.variants = Array.from({length: o.count}, () => newSeed()); pick(); };
   view.replaceChildren(
     el('h2', {textContent: 'Tạo video đăng bài'}),
-    el('p', {className: 'sub', textContent: 'Đưa clip lên, app tự nhận loại và dựng sẵn nhiều bản. Chọn bản ưng nhất rồi chỉnh và xuất MP4. Video được xử lý ngay trên máy này, không gửi đi đâu.'}),
+    el('p', {className: 'sub', textContent: 'Đưa clip hoặc ảnh lên (JPG, PNG, HEIC iPhone…), app tự nhận loại và dựng sẵn nhiều bản. Chọn bản ưng nhất rồi chỉnh và xuất MP4. Video được xử lý ngay trên máy này, không gửi đi đâu.'}),
     waField(),
-    card('1. Clip của bạn (tối đa 6)', el('div', {className: 'field'}, input), aiBox(msg), msg, ...list),
+    card('1. Clip / ảnh của bạn (tối đa 12)', el('div', {className: 'field'}, input), aiBox(msg), msg, ...list),
     card('2. Tùy chọn',
       el('div', {className: 'field'}, el('label', {textContent: 'Số bản muốn tạo'}), chips([1, 2, 3, 4, 5, 6].map(n => [n, String(n)]), o.count, v => { o.count = v; setup(); }, 'Số bản')),
       range('Cường độ', 0, 100, 1, o.intensity, v => { o.intensity = v; }, v => v + ' · ' + intensityName(v)),
@@ -175,18 +177,53 @@ async function pick() {
   again.onclick = () => { VS.variants = VS.variants.map(() => newSeed()); pick(); };
   const choose = el('button', {type: 'button', className: 'btn', textContent: 'Chọn bản này để chỉnh →'});
   choose.onclick = () => { VS.edl = edlFor(VS.variants[cur.i]); edit(); };
+  /* Xuất nhiều bản cùng lúc: tick các bản muốn lấy, bấm 1 nút, app xuất lần lượt và tải về từng file. */
+  const marked = VS.marked || (VS.marked = new Set());
+  [...marked].forEach(sd => { if (!VS.variants.includes(sd)) marked.delete(sd); });
+  const many = el('button', {type: 'button', className: 'btn line'}), manyOut = el('div', {className: 'batch'});
+  const stopMany = el('button', {type: 'button', className: 'btn line small', textContent: 'Hủy', hidden: true}); let cancelMany = false;
+  const refreshMany = () => { many.textContent = marked.size ? '⬇ Xuất ' + marked.size + ' bản đã chọn' : '⬇ Xuất nhiều bản (tick ô ☐ dưới mỗi bản)'; many.disabled = !marked.size || VS.busy; };
+  stopMany.onclick = () => { cancelMany = true; };
+  many.onclick = async () => {
+    const list = VS.variants.map((sd, i) => [sd, i]).filter(([sd]) => marked.has(sd));
+    if (!list.length) return;
+    VS.player.pause(); VS.busy = true; cancelMany = false; refreshMany(); stopMany.hidden = false; choose.disabled = true;
+    const lock = await keepAwake(), done = [], bad = [];
+    const bar = el('progress', {max: 1, value: 0}), lab = el('span', {className: 'sub'}), links = el('div', {className: 'bar'});
+    manyOut.replaceChildren(bar, lab, links);
+    for (let k = 0; k < list.length && !cancelMany; k++) {
+      const [sd, i] = list[k], e = edlFor(sd), name = 'vietlink_ban' + (i + 1) + '_' + e.seed + '.mp4';
+      try {
+        const blob = await exportMp4(e, VS.clips, (p, m) => { bar.value = (k + p) / list.length; lab.textContent = ' Bản ' + (i + 1) + ' (' + (k + 1) + '/' + list.length + '): ' + m + ' ' + Math.round(p * 100) + '%'; }, () => cancelMany);
+        const url = URL.createObjectURL(blob), a = el('a', {className: 'btn small', href: url, download: name, textContent: '⬇ Bản ' + (i + 1)});
+        links.append(a); a.click(); done.push(i + 1);       // tự tải; trình duyệt chặn tải nhiều file thì bấm từng nút
+      } catch (err) {
+        if (err.message === 'cancelled') break;
+        console.error(err); bad.push(i + 1);
+      }
+    }
+    if (lock) lock.release().catch(() => {});
+    VS.busy = false; stopMany.hidden = true; choose.disabled = false; refreshMany();
+    bar.value = 1;
+    lab.textContent = ' ' + (cancelMany ? 'Đã hủy. ' : '') + (done.length ? '✅ Đã xuất ' + done.length + ' bản (' + done.map(n => 'bản ' + n).join(', ') + '). ' : '') +
+      (bad.length ? '❌ Lỗi: ' + bad.map(n => 'bản ' + n).join(', ') + ' (mở bản đó, Chọn để chỉnh rồi xuất riêng để xem lỗi). ' : '') +
+      (done.length > 1 ? 'Trình duyệt hỏi "tải nhiều tệp" thì bấm Cho phép, hoặc bấm từng nút ⬇ bên dưới.' : '');
+  };
   view.replaceChildren(el('div', {className: 'bar'}, el('button', {type: 'button', className: 'btn line', textContent: '← Quay lại', onclick: () => { VS.player.pause(); setup(); }}), again),
     el('h2', {textContent: 'Chọn bản ưng nhất'}), el('p', {className: 'sub', textContent: 'Bấm một bản để xem. Không ưng thì Tạo lại, mỗi lần ra bản khác.'}),
-    el('div', {className: 'pickwrap'}, stageWrap, grid), el('div', {className: 'bar'}, choose));
+    el('div', {className: 'pickwrap'}, stageWrap, grid), el('div', {className: 'bar'}, choose, many, stopMany), manyOut);
   VS.variants.forEach((seed, i) => {
     const c = el('canvas', {width: 180, height: 320}), redo = el('button', {type: 'button', className: 'btn line small', textContent: 'Tạo lại'});
     const e = edlFor(seed), L = layout(e);
-    const box = el('div', {className: 'variant'}, c, el('div', {className: 'sub', textContent: 'Bản ' + (i + 1) + ' · ' + fmt(L.total)}), redo);
+    const tick = el('input', {type: 'checkbox', checked: marked.has(seed)}); tick.onclick = ev => ev.stopPropagation();
+    tick.onchange = () => { tick.checked ? marked.add(VS.variants[i]) : marked.delete(VS.variants[i]); refreshMany(); };
+    const box = el('div', {className: 'variant'}, c, el('div', {className: 'sub', textContent: 'Bản ' + (i + 1) + ' · ' + fmt(L.total)}),
+      el('label', {className: 'pickx'}, tick, ' Chọn xuất'), redo);
     c.onclick = () => show(i);
-    redo.onclick = ev => { ev.stopPropagation(); VS.variants[i] = newSeed(); pick().then(() => show(i)); };
+    redo.onclick = ev => { ev.stopPropagation(); const had = marked.delete(seed); VS.variants[i] = newSeed(); if (had) marked.add(VS.variants[i]); pick().then(() => show(i)); };
     grid.append(box);
   });
-  show(0);
+  refreshMany(); show(0);
   for (let i = 0; i < VS.variants.length; i++) { if (VS.step !== 'pick') return; await renderThumb(grid.children[i].querySelector('canvas'), edlFor(VS.variants[i]), VS.clips).catch(e => console.error(e)); }
 }
 
@@ -387,6 +424,7 @@ function edit() {
           el('div', {className: 'field'}, el('label', {textContent: 'Hiệu ứng đoạn'}), select(SEG_FX, seg.fx || 'none', v => { seg.fx = v; update(false); }, 'Hiệu ứng đoạn')),
           el('div', {className: 'field'}, el('label', {textContent: 'Chuyển cảnh vào đoạn này'}), i ? select(TRANS, seg.trans, v => { seg.trans = v; seg.tDur = v === 'cut' ? 0 : ['flash', 'whip', 'glitch'].includes(v) ? .25 : .5; update(false); }, 'Chuyển cảnh') : el('span', {className: 'sub', textContent: 'Đoạn đầu, không có'})),
           el('div', {className: 'field'}, el('label', {textContent: 'Tốc độ'}), select({'1': 'Bình thường', '0.5': 'Chậm 0,5x' + (clip.fps < 50 ? ' (clip 30 hình/giây, hơi giật)' : '')}, String(seg.speed), v => { seg.speed = +v; seg.len = Math.min(seg.len, (clip.duration - seg.start) / seg.speed); update(); }, 'Tốc độ'))),
+        el('div', {className: 'field'}, el('label', {textContent: 'Khung hình'}), chips([['contain', 'Vừa khung (thấy trọn)'], ['cover', 'Lấp đầy (cắt mép)']], seg.fit || 'cover', v => { seg.fit = v; update(); }, 'Khung hình')),
         seg.move !== 'still' ? range('Mức chuyển động', 2, 25, 1, Math.round((seg.amt || .1) * 100), v => { seg.amt = v / 100; update(false); }, v => v + '%') : null,
         i && seg.trans !== 'cut' ? range('Độ dài chuyển cảnh', .15, 1.2, .05, seg.tDur.toFixed(2), v => { seg.tDur = Math.min(v, seg.len - .2, e.body[i - 1].len - .2); update(false); }, v => v.toFixed(2) + ' s') : null);
     }

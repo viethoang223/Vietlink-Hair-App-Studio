@@ -166,12 +166,15 @@ function generate(seed, clips, opts) {
     if (srcLen < .5) { n++; if (n > order.length * 3 && !body.length) break; continue; }
     const start = pickWindow(r, clip, srcLen, used[ci], clip.type);
     used[ci].push([start, start + srcLen]);
-    const moves = k < .12 ? ['still'] : T.moves, move = r.pick(moves), amt = lerp(.04, .16, k) * r.n(.7, 1.3);
+    /* photos: shown whole (no tight crop), gentle moves only, no punch or shake */
+    const photo = !!clip.photo, PM = ['still', 'zoomIn', 'zoomOut', 'panL', 'panR'];
+    const moves = k < .12 ? ['still'] : photo ? T.moves.filter(m => PM.includes(m)).concat('still') : T.moves, move = r.pick(moves);
+    const amt = photo ? Math.min(.05, lerp(.02, .05, k) * r.n(.8, 1.2)) : lerp(.04, .16, k) * r.n(.7, 1.3);
     const pool = T.trans.filter(t => k * 100 >= TRANS_MIN[t]);
     const trans = body.length === 0 ? 'cut' : (pool.length && r.yes(lerp(.2, .9, k)) ? r.pick(pool) : 'cut');
     const tDur = trans === 'cut' ? 0 : trans === 'flash' || trans === 'whip' || trans === 'glitch' ? .25 : lerp(.6, .35, k);
-    const fxPool = (T.fx || []).filter(f => k * 100 >= FX_MIN[f]), sfx = fxPool.length && r.yes(lerp(0, .45, k)) ? r.pick(fxPool) : 'none';
-    body.push({clip: clip.id, start, len, speed, move, amt, trans, tDur, fx: sfx});
+    const fxPool = (T.fx || []).filter(f => k * 100 >= FX_MIN[f] && !(photo && (f === 'punch' || f === 'shake'))), sfx = fxPool.length && r.yes(lerp(0, .45, k)) ? r.pick(fxPool) : 'none';
+    body.push({clip: clip.id, start, len, speed, move, amt, trans, tDur, fx: sfx, fit: photo ? 'contain' : 'cover'});
     total += len - tDur; n++;
   }
   const look = k < .1 ? 'none' : r.pick(Object.keys(LOOKS)), lookAmt = k < .1 ? 0 : lerp(.25, .85, k) * r.n(.7, 1.1);
@@ -250,19 +253,31 @@ function drawCover(x, img, move, amt, p, o = {}) {
   else if (move === 'tiltUp' || move === 'tiltDown') { s = 1 + amt * 1.2; oy = (move === 'tiltUp' ? 1 : -1) * (e - .5) * amt * OUT_H; }
   else if (move === 'drift') { s = 1 + amt * .8 + .06; rot += (e - .5) * amt * .35; }
   s *= o.zoom || 1;
-  const k = Math.max(OUT_W / iw, OUT_H / ih) * s, w = iw * k, h = ih * k;
+  const contain = o.fit === 'contain';
+  const k = (contain ? Math.min(OUT_W / iw, OUT_H / ih) : Math.max(OUT_W / iw, OUT_H / ih)) * s, w = iw * k, h = ih * k;
   x.save(); x.globalAlpha = o.alpha == null ? 1 : o.alpha;
+  if (contain && (w < OUT_W - 2 || h < OUT_H - 2)) blurFill(x, img, iw, ih);
   x.translate(OUT_W / 2 + ox + (o.dx || 0), OUT_H / 2 + oy + (o.dy || 0));
   if (rot) x.rotate(rot);
   if (o.mirror) x.scale(-1, 1);
   x.drawImage(img, -w / 2, -h / 2, w, h);
   x.restore();
 }
+/** Background for a "fit whole" scene: the same picture, blurred (shrunk then enlarged, works on Safari too), a little darker. */
+let BLUR = null;
+function blurFill(x, img, iw, ih) {
+  if (!BLUR) { BLUR = document.createElement('canvas'); BLUR.width = 27; BLUR.height = 48; }
+  const b = BLUR.getContext('2d'), k = Math.max(27 / iw, 48 / ih);
+  b.imageSmoothingQuality = 'high'; b.drawImage(img, (27 - iw * k) / 2, (48 - ih * k) / 2, iw * k, ih * k);
+  x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  x.drawImage(BLUR, -OUT_W * .05, -OUT_H * .05, OUT_W * 1.1, OUT_H * 1.1);
+  x.fillStyle = 'rgba(20,0,0,.28)'; x.fillRect(0, 0, OUT_W, OUT_H); x.restore();
+}
 /** Draws one segment at output time t with its move and its own effect (punch, shake, mirror). */
 function drawSeg(x, s, img, t, o = {}) {
   const local = t - s.at, z = s.fx === 'punch' ? 1 + .2 * Math.max(0, 1 - local / .28) : 1;
   const jit = s.fx === 'shake' ? 1 : 0;
-  drawCover(x, img, s.move, s.amt, local / s.len, {...o, zoom: (o.zoom || 1) * z * (jit ? 1.04 : 1), mirror: s.fx === 'mirror',
+  drawCover(x, img, s.move, s.amt, local / s.len, {...o, fit: s.fit, zoom: (o.zoom || 1) * z * (jit ? 1.04 : 1), mirror: s.fx === 'mirror',
     dx: (o.dx || 0) + jit * (Math.sin(t * 47) * 9 + Math.sin(t * 23) * 6), dy: (o.dy || 0) + jit * Math.cos(t * 41) * 8});
 }
 /** Effects that colour the whole frame while a segment is on screen (black and white, flash at its start). */

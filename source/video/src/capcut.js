@@ -106,7 +106,7 @@ function buildCapcutDraft(edl, media, opts) {
   edl.body.forEach((s, i) => {
     const info = media.clips[s.clip], durT = US(s.len), srcStart = US(s.start), srcDur = US(s.len * s.speed);
     const id = videoMaterial(info.file, info.width, info.height, US(info.duration), info.hasAudio, false);
-    const cover = coverOf(info.width, info.height), vol = edl.audio && s.speed === 1 && info.hasAudio ? 1 : 0;
+    const cover = s.fit === 'contain' ? 1 : coverOf(info.width, info.height), vol = edl.audio && s.speed === 1 && info.hasAudio ? 1 : 0;
     const seg = segment('video', id, t, durT, {source_timerange: {start: srcStart, duration: srcDur}, speed: s.speed, volume: vol, last_nonzero_volume: 1, extra_material_refs: helpers(s.speed)});
     seg.clip = {scale: {x: cover, y: cover}, rotation: 0, transform: {x: 0, y: 0}, flip: {vertical: false, horizontal: s.fx === 'mirror'}, alpha: 1};
     /* camera move → keyframes at the start and end of the segment (video keyframes use source start + offset) */
